@@ -2,8 +2,8 @@ name: Streamlit Keep Alive
 
 on:
   schedule:
-    # Runs every 8 hours (staggered at minute 15) to keep the Streamlit app awake
-    - cron: '15 */8 * * *'
+    # Runs every 6 hours (staggered at minute 15) to keep the Streamlit app awake
+    - cron: '15 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,24 +16,34 @@ jobs:
       - name: Wake / Ping Streamlit App
         run: |
           pip install playwright
-          playwright install chromium
+          playwright install --with-deps chromium
           python -c "
           from playwright.sync_api import sync_playwright
 
           with sync_playwright() as p:
-              browser = p.chromium.launch()
+              browser = p.chromium.launch(headless=True)
               page = browser.new_page()
-              page.goto('https://pongportfolio.streamlit.app/', wait_until='networkidle', timeout=60000)
+              page.goto('https://pongportfolio.streamlit.app/', wait_until='domcontentloaded', timeout=60000)
+              
+              # Give the outer shell and inner iframe time to render
+              page.wait_for_timeout(8000)
               print('Page title:', page.title())
-              wake_btn = page.get_by_role('button', name='Yes, get this app back up!')
-              if wake_btn.is_visible():
-                  print('App was asleep. Clicking wake button...')
-                  wake_btn.click()
-                  wake_btn.wait_for(state='hidden', timeout=45000)
-                  page.wait_for_timeout(5000)
-                  print('App is now awake!')
-              else:
-                  print('App is already awake.')
+
+              woke_up = False
+              for frame in page.frames:
+                  wake_btn = frame.get_by_role('button', name='Yes, get this app back up!')
+                  if wake_btn.count() > 0 and wake_btn.first.is_visible():
+                      print('App was asleep. Clicking wake button...')
+                      wake_btn.first.click()
+                      wake_btn.first.wait_for(state='hidden', timeout=60000)
+                      page.wait_for_timeout(10000)
+                      print('App is now awake!')
+                      woke_up = True
+                      break
+
+              if not woke_up:
+                  print('App is already awake (or wake button was not found).')
+
               browser.close()
           "
 
