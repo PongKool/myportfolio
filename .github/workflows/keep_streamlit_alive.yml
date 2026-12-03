@@ -36,7 +36,7 @@ jobs:
                       print('App was asleep. Clicking wake button...')
                       wake_btn.first.click()
                       wake_btn.first.wait_for(state='hidden', timeout=60000)
-                      page.wait_for_timeout(10000)
+                      page.wait_for_timeout(30000)
                       print('App is now awake!')
                       woke_up = True
                       break
